@@ -25,6 +25,14 @@ impl ShellBackend for Shell {
         crate::host_window::backend::observe(&self.coordinator, window, handle, cx);
     }
 
+    fn utility_placement(
+        kind: ardia_ui::UtilityWindowKind,
+        data_dir: Option<&std::path::Path>,
+        cx: &App,
+    ) -> Option<ardia_ui::UtilityPlacement> {
+        crate::window_frames::saved_utility_placement(kind, data_dir, false, cx)
+    }
+
     fn show_downloads(
         question: &DownloadsQuestion,
         window: &mut Window,
@@ -37,10 +45,6 @@ impl ShellBackend for Shell {
             &question.keep,
         )
         .show(window, cx, &question.title)
-    }
-
-    fn utility_placement(_: UtilityWindowKind) -> Option<ardia_ui::UtilityPlacement> {
-        None
     }
 
     fn install_identity(_: &mut App) {}

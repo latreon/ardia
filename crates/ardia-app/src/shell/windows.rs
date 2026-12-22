@@ -19,8 +19,12 @@ impl ShellBackend for Shell {
         question.prompt(window, cx)
     }
 
-    fn utility_placement(_: UtilityWindowKind) -> Option<ardia_ui::UtilityPlacement> {
-        None
+    fn utility_placement(
+        kind: UtilityWindowKind,
+        data_dir: Option<&std::path::Path>,
+        cx: &App,
+    ) -> Option<ardia_ui::UtilityPlacement> {
+        crate::window_frames::saved_utility_placement(kind, data_dir, true, cx)
     }
 
     fn install_controls(_: &mut App, _: ShellMode, _: &Arc<AppCoordinator>) {}
