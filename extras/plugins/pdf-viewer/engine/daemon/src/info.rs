@@ -1,6 +1,6 @@
-use crate::image::{Theme, write_atomic};
+use crate::image::{Look, Theme, write_atomic};
 use crate::rpc::{self, Params, RpcError, RpcResult, corners_json, round};
-use crate::tiles::{DocView, JobSpec, thumbnail};
+use crate::tiles::{Crop, DocView, JobSpec, crop as crop_page, thumbnail};
 use crate::{DocState, Engine, check_page};
 use reader_core::layers::{LayerId, LayerToggleResult, LayerTreeNode};
 use reader_core::outline::{GenerateFrom, LinkTarget, OutlineItem};
@@ -139,6 +139,11 @@ pub fn close(engine: &Arc<Engine>, p: &Params<'_>) -> RpcResult {
     Ok(json!({ "ok": true }))
 }
 
+fn paper_of(p: &Params<'_>) -> Option<[u8; 3]> {
+    p.color("paper")
+        .map(|paper| paper.map(|value| (value * 255.0).round() as u8))
+}
+
 pub fn render_tiles(engine: &Arc<Engine>, p: &Params<'_>) -> RpcResult {
     let (id, doc, revision) = engine.view(p)?;
     let generation = p.get("generation").and_then(Value::as_u64).unwrap_or(0);
@@ -147,6 +152,7 @@ pub fn render_tiles(engine: &Arc<Engine>, p: &Params<'_>) -> RpcResult {
         .and_then(Value::as_array)
         .ok_or_else(|| RpcError::params("`jobs` must be an array"))?;
     let theme = p.opt_str("theme");
+    let paper = paper_of(p);
     let mut specs = Vec::with_capacity(jobs.len());
     for j in jobs {
         let jp = Params(j);
@@ -163,7 +169,10 @@ pub fn render_tiles(engine: &Arc<Engine>, p: &Params<'_>) -> RpcResult {
             col: jp.opt_usize("col").unwrap_or(0) as u32,
             row: jp.opt_usize("row").unwrap_or(0) as u32,
             preview: jp.bool("preview"),
-            theme: Theme::parse(jp.opt_str("theme").or(theme)).map_err(RpcError::params)?,
+            look: Look {
+                theme: Theme::parse(jp.opt_str("theme").or(theme)).map_err(RpcError::params)?,
+                paper,
+            },
             key: jp.opt_str("key").map(str::to_string),
         });
     }
@@ -182,6 +191,27 @@ pub fn render_tiles(engine: &Arc<Engine>, p: &Params<'_>) -> RpcResult {
     Ok(json!({ "queued": queued }))
 }
 
+pub fn drop_tiles(engine: &Arc<Engine>, p: &Params<'_>) -> RpcResult {
+    let (id, ..) = engine.view(p)?;
+    let prefix = format!("{id}-");
+    let names: Vec<&str> = p
+        .get("names")
+        .and_then(Value::as_array)
+        .and_then(|names| names.iter().map(Value::as_str).collect())
+        .ok_or_else(|| RpcError::params("`names` must be an array of file names"))?;
+    if names
+        .iter()
+        .any(|name| !name.starts_with(&prefix) || name.contains(['/', '\\']))
+    {
+        return Err(RpcError::params("`names` must be this document's files"));
+    }
+    let dropped = names
+        .iter()
+        .filter(|name| std::fs::remove_file(engine.cache_dir.join(name)).is_ok())
+        .count();
+    Ok(json!({ "dropped": dropped }))
+}
+
 pub fn render_thumbnail(engine: &Arc<Engine>, p: &Params<'_>) -> RpcResult {
     let (id, doc, revision) = engine.view(p)?;
     let page = p.usize("page")?;
@@ -191,7 +221,10 @@ pub fn render_thumbnail(engine: &Arc<Engine>, p: &Params<'_>) -> RpcResult {
         .and_then(Value::as_u64)
         .unwrap_or(256)
         .clamp(16, 4096) as u32;
-    let theme = Theme::parse(p.opt_str("theme")).map_err(RpcError::params)?;
+    let look = Look {
+        theme: Theme::parse(p.opt_str("theme")).map_err(RpcError::params)?,
+        paper: paper_of(p),
+    };
     thumbnail(
         &engine.tiler,
         DocView {
@@ -201,7 +234,30 @@ pub fn render_thumbnail(engine: &Arc<Engine>, p: &Params<'_>) -> RpcResult {
         },
         page,
         max_px,
-        theme,
+        look,
+    )
+}
+
+pub fn render_region(engine: &Arc<Engine>, p: &Params<'_>) -> RpcResult {
+    let (id, doc, revision) = engine.view(p)?;
+    let page = p.usize("page")?;
+    check_page(&doc, page)?;
+    let ink = p.color("ink").map(|c| c.map(|v| (v * 255.0).round() as u8));
+    let crop = Crop {
+        page,
+        rect: p.rect("rect")?.map(|v| v as f32),
+        scale: p.opt_f64("scale").unwrap_or(2.0).clamp(0.25, 8.0) as f32,
+        theme: Theme::parse(p.opt_str("theme")).map_err(RpcError::params)?,
+        ink,
+    };
+    crop_page(
+        &engine.tiler,
+        DocView {
+            doc_id: &id,
+            doc: &doc,
+            revision,
+        },
+        &crop,
     )
 }
 
@@ -285,6 +341,15 @@ pub fn annots(engine: &Arc<Engine>, p: &Params<'_>) -> RpcResult {
             });
             if let Some(c) = a.color {
                 v["color"] = json!([round(c[0]), round(c[1]), round(c[2]), 1.0]);
+            }
+            if let Some(modified) = &a.modified {
+                v["modified"] = json!(modified);
+            }
+            if let Some(reply_to) = a.reply_to {
+                v["replyTo"] = json!(reply_to);
+            }
+            if let Some(state) = &a.state {
+                v["state"] = json!(state);
             }
             if !a.lines.is_empty() {
                 v["lines"] = Value::Array(a.lines.iter().map(|r| corners_json(*r)).collect());
