@@ -48,6 +48,7 @@
     "placed",
     "dropRedaction",
     "insertPdf",
+    "newPdf",
     "comparePdfs"
   ],
   "edits": [
@@ -102,6 +103,10 @@
     ],
     "imagesToPdf.pageSize": [
       "fit",
+      "letter",
+      "a4"
+    ],
+    "newPdf.pageSize": [
       "letter",
       "a4"
     ],
