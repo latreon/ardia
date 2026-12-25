@@ -5213,6 +5213,11 @@ mod tests {
         }
 
         fn engine_sends(&self, topic: &str, payload: Value) {
+            self.engine_queues(topic, payload);
+            self.pump_all();
+        }
+
+        fn engine_queues(&self, topic: &str, payload: Value) {
             let sink = self
                 .transport
                 .sink
@@ -5223,7 +5228,6 @@ mod tests {
                 topic,
                 ardia_engine::desktop::HostPayload::Json(&payload.to_string()),
             );
-            self.pump_all();
         }
 
         fn calls_of(&self, wanted: &str) -> Vec<Value> {
@@ -6563,7 +6567,7 @@ mod tests {
         };
         let before = listed(&h);
         for (adopt, url) in [("ardiacore:81", FIRST), ("ardiacore:82", SECOND)] {
-            h.engine_sends(
+            h.engine_queues(
                 "tab.opened",
                 json!({
                     "adopt": adopt, "url": url, "foreground": true, "window": false, "profile": "",
@@ -6571,6 +6575,7 @@ mod tests {
                 }),
             );
         }
+        h.pump_all();
         h.wait_until(|h| peeked(h).as_deref() == Some(SECOND) || listed(h) > before);
         assert_eq!(peeked(&h).as_deref(), Some(SECOND));
         assert_eq!(listed(&h), before, "neither link became an ordinary tab");
