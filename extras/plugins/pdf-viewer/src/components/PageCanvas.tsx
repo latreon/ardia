@@ -389,7 +389,7 @@ function barPlace(doc: DocumentStore, layout: Layout, inset: number, width: numb
   const from = doc.scroll.x + 8;
   const x = Math.max(from, Math.min(from + seen - 16 - width, first.x + first.w / 2 - width / 2));
   const above = first.y + inset - height - 8;
-  return { x, y: above < doc.scroll.y + inset + TOOLBAR_CLEARANCE ? last.y + last.h + inset + 10 : above };
+  return { x, y: above < doc.scroll.y + inset + (doc.toolbarEdge === "top" ? TOOLBAR_CLEARANCE : 8) ? last.y + last.h + inset + 10 : above };
 }
 
 function SelectionBar(props: { doc: DocumentStore; layout: Layout; inset: number }) {
@@ -523,7 +523,7 @@ export function PageCanvas(props: { doc: DocumentStore; mac: boolean; onDrop: (c
   const layout = doc.layout();
   const base = doc.scrollBase;
   const shift = doc.inset - base;
-  const span = windowSpan(layout.height + doc.inset, base);
+  const span = windowSpan(layout.height + doc.inset + doc.foot, base);
   const [from, to] = doc.mountedRange();
   const pages: number[] = [];
   for (let page = from; page < to; page++) pages.push(page);

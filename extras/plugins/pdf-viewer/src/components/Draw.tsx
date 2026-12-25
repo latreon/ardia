@@ -184,6 +184,7 @@ export function panelPlace(doc: DocumentStore, covered: number): { x: number; y:
   const x = covered + 12;
   const { width } = doc.viewport;
   const clear = x + PANEL_WIDTH + 8 <= (width - subBar("draw", width, false, true).width) / 2;
+  if (doc.toolbarEdge === "bottom") return { x, y: BAR.top };
   return { x, y: clear || !doc.sketching || doc.bars === "one" ? 62 : 62 + BAR.drop };
 }
 

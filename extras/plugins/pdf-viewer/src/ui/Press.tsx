@@ -1,5 +1,5 @@
 import type { ViewContext } from "ardia/ui";
-import { claimPress, frameOf, freeDraws, holdDraws, pressIsClaimed } from "../press.ts";
+import { claimPress, frameOf, freeDraws, holdDraws, pressIsClaimed, wasDragged } from "../press.ts";
 import { WASH } from "./tokens.ts";
 
 export type Hover = { hovered: boolean };
@@ -18,7 +18,7 @@ export type PressProps = {
 export function Press(props: PressProps, cx?: ViewContext<unknown>) {
   const drawn = frameOf(cx);
   const press = () => {
-    if (props.yields && pressIsClaimed()) return;
+    if (wasDragged() || (props.yields && pressIsClaimed())) return;
     if (props.claims) claimPress();
     if (props.disabled || drawn !== frameOf(cx)) return;
     props.onPress();
