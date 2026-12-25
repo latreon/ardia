@@ -345,9 +345,7 @@ impl Manager {
         }
         match self.uninstall_official_locked(name) {
             Ok(Uninstalled { reason, secrets }) => {
-                if name == crate::plugins::v3::CONTROL_PLUGIN {
-                    self.env.turn_off_control();
-                }
+                let _ = self.turn_control_off_for(name);
                 PluginRemoval {
                     removed: true,
                     reason,
@@ -372,6 +370,7 @@ impl Manager {
         if !official::read_receipts(&self.config.data_dir).contains_key(name) {
             return Err(format!("{name} {NOT_OURS}"));
         }
+        self.turn_control_off_for(name)?;
         self.disable_locked(name);
         self.invalidate_intact(name);
         let folder = self.official_root().join(name);
