@@ -569,6 +569,10 @@ pub enum Action {
     ClearDownloads {
         window: Option<WindowId>,
     },
+    ClearDownloadAddresses {
+        profile: ProfileId,
+        since: Option<Millis>,
+    },
     RecordVisit {
         profile: ProfileId,
         url: String,

@@ -3,8 +3,12 @@ use crate::closed::Removed;
 use crate::ids::DownloadId;
 
 impl Tx<'_> {
-    pub(super) fn upsert_download(&mut self, download: Box<Download>) -> Result<(), ActionError> {
+    pub(super) fn upsert_download(
+        &mut self,
+        mut download: Box<Download>,
+    ) -> Result<(), ActionError> {
         let shown = self.s.downloads.get(download.id.as_str());
+        download.keep_address_cleared(shown);
         if shown == Some(&*download) {
             return Ok(());
         }
@@ -121,6 +125,32 @@ impl Tx<'_> {
             Arc::make_mut(&mut self.s.downloads).clear_inactive_where(|d| shown.contains(&d.id));
         }
         self.note_removed_downloads(cleared);
+        Ok(())
+    }
+
+    pub(super) fn clear_download_addresses(
+        &mut self,
+        profile: &ProfileId,
+        since: Option<Millis>,
+    ) -> Result<(), ActionError> {
+        let cleared: HashSet<DownloadId> = self
+            .s
+            .downloads
+            .items()
+            .iter()
+            .filter(|d| !d.address_cleared())
+            .filter(|d| {
+                since.is_none_or(|since| d.start_time.is_some_and(|start| start >= since as f64))
+            })
+            .filter(|d| crate::downloads::download_belongs_to(self.s, d, profile))
+            .map(|d| d.id.clone())
+            .collect();
+        if cleared.is_empty() {
+            return Ok(());
+        }
+        if Arc::make_mut(&mut self.s.downloads).clear_addresses(|d| cleared.contains(&d.id)) > 0 {
+            self.out.changes.note(Topics::DOWNLOADS, false);
+        }
         Ok(())
     }
 
