@@ -1,6 +1,7 @@
 import { active, activeChanged, closed, list, opened, updated } from "ardia/tabs";
 import { command, notify } from "ardia/chrome";
-import { openPicked, registry, watcher } from "./host.ts";
+import { looksLikePdfUrl } from "./detect.ts";
+import { clearLeftovers, openPicked, registry, watcher } from "./host.ts";
 
 type TabEvent = { id: string; url?: string | null; loading?: boolean } | null;
 
@@ -35,6 +36,7 @@ function wire(): void {
   const holder = globalThis as unknown as { __darklinePdfWired?: boolean };
   if (holder.__darklinePdfWired) return;
   holder.__darklinePdfWired = true;
+  void clearLeftovers();
   docs.activeTabId = active()?.id ?? null;
   opened.on((tab: TabEvent) => track(tab));
   updated.on((tab: TabEvent) => track(tab));
@@ -62,7 +64,9 @@ function wire(): void {
       if (!handled) tell("Open a PDF to use this command.");
     });
   });
-  for (const tab of list()) track(tab);
+  const open = list() as Array<NonNullable<TabEvent>>;
+  const sure = (tab: NonNullable<TabEvent>) => looksLikePdfUrl(tab.url ?? "");
+  for (const tab of [...open.filter(sure), ...open.filter((tab) => !sure(tab))]) track(tab);
 }
 
 wire();
